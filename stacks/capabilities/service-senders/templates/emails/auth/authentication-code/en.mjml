@@ -1,0 +1,59 @@
+<!--
+  subject: Your authentication code is {{code}}
+-->
+<mjml>
+  <mj-head>
+    <mj-title>Your authentication code</mj-title>
+    <mj-preview>Your authentication code&nbsp;-&nbsp;</mj-preview>
+
+    <mj-attributes>
+      <mj-all font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" />
+      <mj-text color="#262626" font-size="16px" line-height="1.5" />
+    </mj-attributes>
+
+    <mj-style>
+      .code-box {
+        background-color: #f3f4f6;
+        border-radius: 8px;
+        border: 2px solid #e5e7eb;
+        font-family: 'Courier New', Courier, monospace;
+      }
+    </mj-style>
+  </mj-head>
+
+  <mj-body background-color="#f5f5f5">
+
+    <!-- Main content card -->
+    <mj-section padding="40px 10px 0 10px" background-color="#f5f5f5">
+      <mj-column background-color="#ffffff" border-radius="8px" padding="40px">
+
+        <mj-text padding="0 0 16px 0">
+          <h1 style="margin: 0; font-size: 24px; line-height: 1.2;">Sign in</h1>
+        </mj-text>
+
+        <mj-text padding="0 0 24px 0">
+          Enter the code to authenticate
+        </mj-text>
+
+        <mj-text align="center" font-size="32px" color="#111827" padding="24px 20px" font-weight="600" letter-spacing="6px" css-class="code-box">
+          {{code}}
+        </mj-text>
+
+        <mj-text padding="24px 0 0 0" color="#737373" font-size="14px">
+          If you didn't request a sign in code, you can safely ignore this email.
+        </mj-text>
+
+      </mj-column>
+    </mj-section>
+
+    <!-- Footer -->
+    <mj-section padding="30px 20px 30px 20px" background-color="#f5f5f5">
+      <mj-column>
+        <mj-text padding="0 0 10px 0" align="center" font-size="12px" color="#737373">
+          This is an automated message, please do not reply directly to this email.
+        </mj-text>
+      </mj-column>
+    </mj-section>
+
+  </mj-body>
+</mjml>

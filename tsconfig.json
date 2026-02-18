@@ -1,0 +1,48 @@
+{
+  "ts-node": {
+    "swc": true
+  },
+  "compilerOptions": {
+    "target": "es2022",
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "lib": ["es2023", "dom"],
+    "declaration": true,
+    "strict": true,
+    "noImplicitAny": true,
+    "strictNullChecks": true,
+    "noImplicitThis": true,
+    "alwaysStrict": true,
+    "noUnusedLocals": false,
+    "noUnusedParameters": false,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": false,
+    "inlineSourceMap": true,
+    "inlineSources": true,
+    "experimentalDecorators": true,
+    "strictPropertyInitialization": false,
+    "useDefineForClassFields": false,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "typeRoots": ["./node_modules/@types"],
+    "baseUrl": ".",
+    "paths": {
+      "@/shared/*": ["stacks/shared/*"],
+      "@/service-events-dispatcher/*": [
+        "stacks/service-events-dispatcher/src/*"
+      ],
+      "@/service-monitoring/*": [
+        "stacks/capabilities/service-monitoring/src/*"
+      ],
+      "@/service-senders/*": ["stacks/capabilities/service-senders/src/*"],
+      "@/service-websockets/*": [
+        "stacks/capabilities/service-websockets/src/*"
+      ],
+      "@/service-gmail-automation/*": ["stacks/service-gmail-automation/src/*"],
+      "@/service-misc/*": ["stacks/service-misc/src/*"],
+      "@/service-athena/*": ["stacks/service-athena/src/*"],
+      "@/service-athena-decorators/*": ["stacks/service-athena/decorators/*"]
+    }
+  },
+  "exclude": ["node_modules", "cdk.out"]
+}
