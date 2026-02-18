@@ -5,12 +5,10 @@ import * as cdk from "aws-cdk-lib";
 import { EventsDispatcherStatelessStack } from "../stacks/capabilities/service-events-dispatcher/stateless";
 import { MonitoringStatelessStack } from "../stacks/capabilities/service-monitoring/stateless";
 import { SendersStatelessStack } from "../stacks/capabilities/service-senders/stateless";
-import { AthenaStatelessStack } from "../stacks/service-athena/stateless";
-import { ExternalAccountsStatelessStack } from "../stacks/service-external-accounts/stateless";
 import { MiscStatelessStack } from "../stacks/service-misc/stateless";
 
 (async () => {
-  const applicationName = "ITzJulien";
+  const applicationName = "ITzBrix";
   const configurations = await loadConfigurations(applicationName);
 
   const app = new cdk.App();
@@ -55,18 +53,4 @@ import { MiscStatelessStack } from "../stacks/service-misc/stateless";
     description: "Misc: stateless services",
     ...defaultStatelessStackProps,
   });
-
-  new AthenaStatelessStack(app, `${applicationName}AthenaStateless`, {
-    description: "Athena: stateless services",
-    ...defaultStatelessStackProps,
-  });
-
-  new ExternalAccountsStatelessStack(
-    app,
-    `${applicationName}ExternalAccountsStateless`,
-    {
-      description: "ExternalAccounts: stateless services",
-      ...defaultStatelessStackProps,
-    },
-  );
 })();

@@ -38,10 +38,7 @@
       "@/service-websockets/*": [
         "stacks/capabilities/service-websockets/src/*"
       ],
-      "@/service-gmail-automation/*": ["stacks/service-gmail-automation/src/*"],
-      "@/service-misc/*": ["stacks/service-misc/src/*"],
-      "@/service-athena/*": ["stacks/service-athena/src/*"],
-      "@/service-athena-decorators/*": ["stacks/service-athena/decorators/*"]
+      "@/service-misc/*": ["stacks/service-misc/src/*"]
     }
   },
   "exclude": ["node_modules", "cdk.out"]

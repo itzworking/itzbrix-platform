@@ -17,7 +17,7 @@ class HandleBillingAlarmLambda extends EventLambda<InputBody> {
     const threshold = body.Trigger?.Threshold || 0;
 
     const embed: DiscordEmbed = {
-      title: "💰 AWS Billing Alert",
+      title: `💰 AWS Billing Alert [${process.env.RAW_APPLICATION_NAME}]`,
       url: `https://${region}.console.aws.amazon.com/cloudwatch/home?region=${region}#alarmsV2:alarm/${encodeURIComponent(
         body.AlarmName,
       )}`,

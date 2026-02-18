@@ -2,7 +2,7 @@
 
 ## Overview
 
-**itzjulien-platform** is the backend for ITzJulien — AWS CDK infrastructure defining Lambda functions behind API Gateway.
+**itzbrix-platform** is the backend for ITzBrix — AWS CDK infrastructure defining Lambda functions behind API Gateway.
 
 ## Commands
 
@@ -26,7 +26,6 @@ node scripts/generate-api-clients.mjs
 - **Run `npx tsc --noEmit` + `npx eslint .` before every commit**
 - **Install exact versions:** always use `npm install -E` (or `--save-exact`). No semver ranges — they cause subtle, hard-to-debug issues across environments.
 - **Service separation:** each domain gets its own service stack. Shared logic lives in the service's `src/services/` folder, reusable across the project via esbuild.
-- **@AthenaApi decorator is MANDATORY** on ALL handlers in service-athena — no exceptions.
 
 ## Secrets & Configuration
 
@@ -53,12 +52,10 @@ Examples:
 
 ### CDK Stack Structure
 
-Entry point: `bin/platform.ts` — bootstraps a CDK app named `ITzJulien` with stateless stacks, all depending on external stateful resources (`ITzJulienCore`, `ITzJulienStateful` from `itzjulien-core`).
+Entry point: `bin/platform.ts` — bootstraps a CDK app named `ITzBrix` with stateless stacks, all depending on external stateful resources (`ITzBrixCore`, `ITzBrixStateful` from `itzbrix-core`).
 
 **Service stacks** (business logic):
 
-- `AthenaStatelessStack` — Athena's APIs (AI agent endpoints, authenticated via `@AthenaApi` decorator + `x-athena-key` header)
-- `GmailAutomationStatelessStack` — Gmail integration (OAuth, read, draft)
 - `MiscStatelessStack` — Miscellaneous APIs
 
 **Capability stacks** (cross-cutting):
@@ -72,10 +69,6 @@ Entry point: `bin/platform.ts` — bootstraps a CDK app named `ITzJulien` with s
 ```
 stacks/
 ├── shared/                    # Shared utils, constants (imported as @/shared/*)
-├── service-athena/            # Athena AI agent APIs
-│   ├── decorators/            # @AthenaApi auth decorator
-│   └── src/
-├── service-gmail-automation/  # Gmail integration
 ├── service-misc/              # Miscellaneous
 └── capabilities/
     ├── service-monitoring/
@@ -119,7 +112,6 @@ Example:
 
 ```typescript
 // get-athena-status-handler.ts — implementation
-@AthenaApi
 @LambdaOutput(AthenaStatusOutput)
 export class GetAthenaStatusHandler extends APIGatewayLambda<
   EmptyBody,
@@ -166,8 +158,6 @@ export class AthenaStatusOutput extends DecoratedClass {
 
 ```
 @/shared/*                  → stacks/shared/*
-@/service-athena/*          → stacks/service-athena/src/*
-@/service-gmail-automation/* → stacks/service-gmail-automation/src/*
 @/service-misc/*            → stacks/service-misc/src/*
 @/service-monitoring/*      → stacks/capabilities/service-monitoring/src/*
 @/service-senders/*         → stacks/capabilities/service-senders/src/*

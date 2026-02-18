@@ -21,7 +21,7 @@ class HandleSESAlarmLambda extends EventLambda<InputBody> {
     const isBounceAlarm = metricName.toLowerCase().includes("bounce");
     const isComplaintAlarm = metricName.toLowerCase().includes("complaint");
 
-    let title = "📧 SES Reputation Alert";
+    let title = `📧 SES Reputation Alert [${process.env.RAW_APPLICATION_NAME}]`;
     let emoji = "⚠️";
     let color = 16776960; // Yellow
 

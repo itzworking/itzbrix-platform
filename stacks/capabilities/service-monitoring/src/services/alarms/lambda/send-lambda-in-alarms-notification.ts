@@ -20,7 +20,7 @@ export const sendLambdaInAlarmsNotification = async (
   );
 
   embeds.push({
-    title: `:warning: AWS/Lambda Errors In Alarm (${tries})`,
+    title: `:warning: AWS/Lambda Errors In Alarm (${tries}) [${process.env.RAW_APPLICATION_NAME}]`,
     url: `https://${region}.console.aws.amazon.com/cloudwatch/home?region=${region}#alarmsV2:alarm/${encodeURIComponent(
       alarm.AlarmName,
     )}`,

@@ -36,7 +36,12 @@ export class EventsDispatcherStatelessStack extends StatelessStack {
       }
       this.lambda.defaultLambdaRole.addToPolicy(
         new iam.PolicyStatement({
-          actions: ["dynamodb:DescribeStream", "dynamodb:ListStreams"],
+          actions: [
+            "dynamodb:GetRecords",
+            "dynamodb:GetShardIterator",
+            "dynamodb:DescribeStream",
+            "dynamodb:ListStreams",
+          ],
           resources: [tableStreamArn],
         }),
       );

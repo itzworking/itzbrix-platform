@@ -16,7 +16,7 @@ generateApiClientsFromSwagger({
   outputDirectory: path.join(
     process.cwd(),
     "..",
-    "itzjulien-athena-webapp",
+    "itzbrix-www",
     "src",
     "data",
     "apis",
