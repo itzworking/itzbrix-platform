@@ -85,11 +85,79 @@ export class CreateUserHandler extends APIGatewayLambda<
 - `@LambdaOutput(DtoClass)` — required only when the handler returns a response body. Omit when returning nothing.
 - **NEVER use raw TypeScript interfaces for input/output.** Always use DecoratedClass classes with `@Attribute` decorators.
 
+**DecoratedClass auto-mapping — do NOT manually map properties:**
+
+The `@LambdaInput` and `@LambdaOutput` decorators handle serialization automatically. The framework strips any property not declared with `@Attribute` on the DTO class. This means:
+
+- **Returning:** pass the entity (or any object with matching properties) directly — do NOT create a new DTO instance with property-by-property mapping.
+- **Creating entities from input:** spread the body directly — do NOT destructure and re-assign each field.
+
+```typescript
+// BAD — unnecessary manual mapping
+return new WorkspaceOutput({
+  id: workspace.id,
+  name: workspace.name,
+  ownerId: workspace.ownerId,
+  createdAt: workspace.createdAt,
+  updatedAt: workspace.updatedAt,
+});
+
+// GOOD — return the entity directly, the framework handles it
+return workspace;
+```
+
+```typescript
+// BAD — redundant destructuring
+const workspace = new Workspace({
+  name: body.name,
+  description: body.description,
+  ownerId: cognitoUserId,
+});
+
+// GOOD — spread body, add/override computed properties
+const workspace = new Workspace({ ...body, ownerId: cognitoUserId });
+```
+
 **Authentication:**
 
 - Base paths are protected by Cognito authorizers in `stateless.ts` via `this.apiGateway.addCognitoUserPoolsAuthorizer(basePath, "MainUserPool")`
 - If a base path has no default authorizer, handlers on that path are public — **no need for `export const authorizerId = null;`**
 - Handler-level: `@RequiresCognitoGroups(CognitoGroup.MASTER)` for group-based access control
+
+**Admin base paths (`-admin` convention):**
+
+Backoffice/admin endpoints use a dedicated `-admin` base path — never mix them into the regular base path. This keeps concerns separate and makes it easy to apply different authorization rules.
+
+- **Naming:** use `{domain}-admin` as the base path (e.g., `workspaces-admin`, `users-admin`)
+- **Handler naming:** prefix with `Admin` to avoid name collisions during code search — e.g., `ListAllWorkspacesAdminHandler` in `list-all-workspaces-admin-handler.ts`
+- **Authorization:** admin handlers must use `@RequiresCognitoGroups(...)` with the appropriate Cognito group — backoffice access is always gated by Cognito groups. Use the existing group the service already uses; do not change groups unless explicitly asked.
+- **DTOs:** create dedicated admin output DTOs that extend the regular output — even if the fields are identical at first. This allows admin-specific fields to be added later without touching the public DTO.
+
+```
+src/lambdas/apis/
+├── workspaces/                          ← regular endpoints
+│   ├── _get/
+│   │   └── list-workspaces-handler.ts
+│   └── {workspaceId}/_get/
+│       └── get-workspace-handler.ts
+└── workspaces-admin/                    ← admin/backoffice endpoints
+    └── _get/
+        └── list-all-workspaces-admin-handler.ts
+```
+
+```typescript
+// dtos/workspace-output.ts — public DTO
+export class WorkspaceOutput extends DecoratedClass {
+  @Attribute(AttributeType.String) id: string;
+  @Attribute(AttributeType.String) name: string;
+  // ...
+}
+
+// dtos/workspace-admin-output.ts — admin DTO, extends public
+export class WorkspaceAdminOutput extends WorkspaceOutput {
+  // Add admin-only fields here as needed
+}
+```
 
 ### 2. Event handlers (EventBridge)
 

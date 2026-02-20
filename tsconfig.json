@@ -38,7 +38,8 @@
       "@/service-websockets/*": [
         "stacks/capabilities/service-websockets/src/*"
       ],
-      "@/service-misc/*": ["stacks/service-misc/src/*"]
+      "@/service-misc/*": ["stacks/service-misc/src/*"],
+      "@/service-workspaces/*": ["stacks/service-workspaces/src/*"]
     }
   },
   "exclude": ["node_modules", "cdk.out"]

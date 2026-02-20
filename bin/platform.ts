@@ -6,6 +6,7 @@ import { EventsDispatcherStatelessStack } from "../stacks/capabilities/service-e
 import { MonitoringStatelessStack } from "../stacks/capabilities/service-monitoring/stateless";
 import { SendersStatelessStack } from "../stacks/capabilities/service-senders/stateless";
 import { MiscStatelessStack } from "../stacks/service-misc/stateless";
+import { WorkspacesStatelessStack } from "../stacks/service-workspaces/stateless";
 
 (async () => {
   const applicationName = "ITzBrix";
@@ -51,6 +52,11 @@ import { MiscStatelessStack } from "../stacks/service-misc/stateless";
 
   new MiscStatelessStack(app, `${applicationName}MiscStateless`, {
     description: "Misc: stateless services",
+    ...defaultStatelessStackProps,
+  });
+
+  new WorkspacesStatelessStack(app, `${applicationName}WorkspacesStateless`, {
+    description: "Workspaces: stateless services",
     ...defaultStatelessStackProps,
   });
 })();
