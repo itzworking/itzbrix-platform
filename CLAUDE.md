@@ -15,9 +15,234 @@ make deploy:all                        # Deploy all stacks
 node scripts/generate-api-clients.mjs  # Generate API clients for the webapp
 ```
 
-## Rules
+## Architecture
 
-- **Service separation:** each domain gets its own service stack. Thanks to tsconfig path aliases + esbuild, any service's `src/` contents (models, repositories, services) can be imported from other services.
+### Service separation
+
+Each domain gets its own service stack. Thanks to tsconfig path aliases + esbuild, any service's `src/` contents (models, repositories, services) can be imported from other services.
+
+### CDK Stack Structure
+
+Entry point: `bin/platform.ts`
+
+**Service stacks** (business logic):
+
+- `MiscStatelessStack` — Miscellaneous APIs
+
+**Capability stacks** (cross-cutting):
+
+- `MonitoringStatelessStack` — CloudWatch alarms for Lambda, billing, SES, API Gateway 5xx
+- `SendersStatelessStack` — Email sending via SES, Cognito custom email senders, MJML templates
+- `EventsDispatcherStatelessStack` — DynamoDB stream routing to EventBridge
+
+### Directory Layout
+
+```
+stacks/
+├── shared/                    # Shared utils, constants (imported as @/shared/*)
+├── service-misc/              # Miscellaneous service
+│   ├── stateless.ts           # CDK stack definition
+│   └── src/
+│       ├── dtos/              # Input/output DTO classes
+│       ├── lambdas/           # Lambda handlers (auto-discovered)
+│       │   ├── apis/          # API Gateway handlers
+│       │   ├── events/        # EventBridge handlers
+│       │   └── handlers/      # Scheduled / CRON handlers
+│       ├── models/            # DynamoDB entities (extend SingleTableItem)
+│       ├── repositories/      # Data access layer (extend SingleTableRepository<T>)
+│       └── services/          # Business logic, external API clients
+└── capabilities/
+    ├── service-monitoring/
+    ├── service-senders/
+    ├── service-websockets/
+    └── service-events-dispatcher/
+```
+
+### Path Aliases (tsconfig)
+
+```
+@/shared/*                    → stacks/shared/*
+@/service-misc/*              → stacks/service-misc/src/*
+@/service-monitoring/*        → stacks/capabilities/service-monitoring/src/*
+@/service-senders/*           → stacks/capabilities/service-senders/src/*
+@/service-websockets/*        → stacks/capabilities/service-websockets/src/*
+```
+
+### Creating a New Service Stack
+
+1. **Create the directory structure:**
+
+   ```
+   stacks/service-{name}/
+   ├── stateless.ts
+   └── src/
+       ├── dtos/
+       ├── lambdas/
+       │   ├── apis/
+       │   ├── events/
+       │   └── handlers/
+       ├── models/
+       ├── repositories/
+       └── services/
+   ```
+
+2. **Create `stacks/service-{name}/stateless.ts`:**
+
+   ```typescript
+   import { StatelessStack, StatelessStackProps } from "@itzworking/cdk";
+   import { Construct } from "constructs";
+
+   export class NewServiceStatelessStack extends StatelessStack {
+     constructor(scope: Construct, id: string, props: StatelessStackProps) {
+       super(scope, id, props);
+
+       // (Optional) Protect API base paths with Cognito
+       const basePathsToProtect = ["your-base-path"];
+       for (const basePath of basePathsToProtect) {
+         const authorizerId = this.apiGateway.addCognitoUserPoolsAuthorizer(
+           basePath,
+           "MainUserPool",
+         );
+         this.apiGateway.setDefaultAuthorizer(basePath, authorizerId);
+       }
+
+       // Auto-discover all Lambda handlers from src/lambdas/
+       this.loadLambdasFromFolderPath();
+     }
+
+     getLambdasFolderPath(): string {
+       return `${__dirname}/src/lambdas`;
+     }
+
+     getServiceName(): string {
+       return "NewService";
+     }
+   }
+   ```
+
+3. **Add path alias to `tsconfig.json`:**
+
+   ```json
+   "@/service-{name}/*": ["stacks/service-{name}/src/*"]
+   ```
+
+4. **Register the stack in `bin/platform.ts`:**
+   ```typescript
+   new NewServiceStatelessStack(app, `${applicationName}NewServiceStateless`, {
+     description: "NewService: stateless services",
+     ...defaultStatelessStackProps,
+   });
+   ```
+
+## API Route Design
+
+### Base path ownership
+
+A **base path is globally unique across all service stacks** — only one service can own `/users`. However, a single service can own **multiple base paths**. For example, `service-websites` can own `/websites`, `/domains`, and `/websites-admin`.
+
+**Constraint:** you cannot declare `/users` in both `service-users` and `service-misc`. If `/users` belongs to `service-users`, no other service can use it.
+
+### Nesting vs. flat `/by-{entity}` pattern
+
+Use this decision tree when designing routes that query entities related to a parent:
+
+> "Will this parent accumulate an unmanageable number of sub-resources under its base path?"
+
+**No (bounded, 2-4 sub-entities) — nest under the parent:**
+
+When a sub-entity belongs to and can't exist without its parent, and the parent will only have a manageable number of sub-resources, nest directly:
+
+```
+GET  /websites/{websiteId}/domains          ← domains can't exist without a website
+POST /websites/{websiteId}/domains
+GET  /websites/{websiteId}/revisions
+```
+
+This is fine because `/websites` will only have ~2-4 sub-entities (domains, messages, revisions).
+
+**Yes (unbounded, gravity well) — use `/by-{entity}` on the owning service's base path:**
+
+When a parent entity is a "gravity well" — like workspaces where practically everything in the system relates back to it — nesting would pile endless sub-resources onto one base path and hit AWS API Gateway limits. Instead, each service keeps its own base path and offers a lookup route:
+
+```
+GET /websites/by-workspace/{workspaceId}    ← websites service owns this route
+GET /projects/by-workspace/{workspaceId}    ← projects service owns this route
+```
+
+**Never** do `GET /workspaces/{workspaceId}/websites` — that would force `/workspaces` to absorb every related domain's routes.
+
+### Query parameters
+
+Avoid query parameters in general. They are reserved for **pagination only** (and pagination should be limited unless truly needed). Use path-based patterns for filtering.
+
+### Small domains in larger services
+
+If a domain is too small for its own service, it joins a related service BUT gets its **own base path** — not a sub-path of the host service:
+
+```
+# GOOD — domains gets its own base path inside service-websites
+/domains
+
+# BAD — domains nested under the host service's base path
+/websites/domains
+```
+
+A service can have multiple base paths. The folder structure reflects this:
+
+```
+service-websites/src/lambdas/apis/
+├── websites/                    ← /websites base path
+│   ├── _post/
+│   └── {websiteId}/
+│       ├── _get/
+│       └── domains/             ← /websites/{websiteId}/domains (nested, belongs to website)
+│           └── _get/
+├── domains/                     ← /domains base path (independent entity routes)
+│   └── {domainId}/
+│       └── _get/
+└── websites-admin/              ← /websites-admin base path
+    └── _get/
+```
+
+### Admin base paths (`-admin` convention)
+
+The `-admin` base path **is** the resource — do not repeat the resource name under it:
+
+```
+# GOOD — the admin base path IS the resource
+GET    /workspaces-admin                    ← list all workspaces (admin)
+GET    /workspaces-admin/{workspaceId}      ← get one workspace (admin)
+
+# BAD — redundant resource name
+GET    /workspaces-admin/workspaces
+```
+
+Admin base paths exist for three reasons:
+
+1. **Separation of concerns** — admin logic stays out of public handlers
+2. **Swagger separation** — admin endpoints don't leak into the public API docs
+3. **API Gateway limits** — distributes routes across base paths
+
+### HTTP methods
+
+Only three HTTP methods are used: **GET**, **POST**, and **DELETE**. Never use PATCH or PUT.
+
+- **GET** — read operations
+- **POST** — create, update, and any write operation
+- **DELETE** — delete operations
+
+Updates use POST — both general updates (`POST /resources/{id}`) and targeted sub-resource updates (see below).
+
+### Dedicated endpoints for sensitive field updates
+
+When a field is sensitive or represents a distinct operation (e.g., reassigning ownership, changing a status), create a **dedicated sub-resource endpoint** instead of allowing it through the general update endpoint. The sub-resource name is the field or concept being changed:
+
+```
+POST /users-admin/{userId}/groups            ← update the user's groups
+POST /workspace-admin/{workspaceId}/owner    ← update a workspace's owner
+```
+
+The handler receives a focused input DTO with only the relevant field(s) and calls a specialized repository method. This keeps the general update endpoint safe and makes sensitive mutations explicit.
 
 ## Lambda Handlers
 
@@ -30,10 +255,10 @@ Handlers are auto-discovered by the ITzWorking framework based on folder path. T
 The folder path maps directly to the API Gateway route:
 
 ```
-src/lambdas/apis/users/_get/                → GET    /users
-src/lambdas/apis/users/_post/               → POST   /users
-src/lambdas/apis/users/{userId}/_get/       → GET    /users/{userId}
-src/lambdas/apis/users/{userId}/_delete/    → DELETE /users/{userId}
+src/lambdas/apis/users/_get/                 → GET    /users
+src/lambdas/apis/users/_post/                → POST   /users
+src/lambdas/apis/users/{userId}/_get/        → GET    /users/{userId}
+src/lambdas/apis/users/{userId}/_delete/     → DELETE /users/{userId}
 src/lambdas/apis/users/{userId}/avatar/_post → POST  /users/{userId}/avatar
 ```
 
@@ -72,18 +297,42 @@ export class CreateUserHandler extends APIGatewayLambda<
 > {
   async handle(body: CreateUserInput, parameters: HandleAPIRequestParameters) {
     // ...
-    return new UserOutput({
+    return {
       /* ... */
-    });
+    };
+  }
+}
+```
+
+**DTOs (input/output classes):**
+
+DTOs define Lambda input/output. **Always use DecoratedClass with `@Attribute` decorators — never raw TypeScript interfaces.**
+
+```typescript
+import {
+  Attribute,
+  AttributeType,
+  DecoratedClass,
+  OptionalProps,
+} from "@itzworking/decorated-class";
+
+export class CreateUserInput extends DecoratedClass {
+  @Attribute(AttributeType.String)
+  firstName: string;
+
+  @Attribute(AttributeType.String)
+  email: string;
+
+  constructor(props?: OptionalProps<CreateUserInput>) {
+    super(props);
   }
 }
 ```
 
 **Decorator rules:**
 
-- `@LambdaInput(DtoClass)` — required only when the handler expects a request body (POST/PUT/PATCH). Omit for GET/DELETE with no body.
+- `@LambdaInput(DtoClass)` — required only when the handler expects a request body (POST). Omit for GET/DELETE with no body.
 - `@LambdaOutput(DtoClass)` — required only when the handler returns a response body. Omit when returning nothing.
-- **NEVER use raw TypeScript interfaces for input/output.** Always use DecoratedClass classes with `@Attribute` decorators.
 
 **DecoratedClass auto-mapping — do NOT manually map properties:**
 
@@ -124,13 +373,12 @@ const workspace = new Workspace({ ...body, ownerId: cognitoUserId });
 - If a base path has no default authorizer, handlers on that path are public — **no need for `export const authorizerId = null;`**
 - Handler-level: `@RequiresCognitoGroups(CognitoGroup.MASTER)` for group-based access control
 
-**Admin base paths (`-admin` convention):**
+**Admin handler implementation:**
 
-Backoffice/admin endpoints use a dedicated `-admin` base path — never mix them into the regular base path. This keeps concerns separate and makes it easy to apply different authorization rules.
+For route design rationale, see [API Route Design](#admin-base-paths--admin-convention). Handler-specific rules:
 
-- **Naming:** use `{domain}-admin` as the base path (e.g., `workspaces-admin`, `users-admin`)
-- **Handler naming:** prefix with `Admin` to avoid name collisions during code search — e.g., `ListAllWorkspacesAdminHandler` in `list-all-workspaces-admin-handler.ts`
-- **Authorization:** admin handlers must use `@RequiresCognitoGroups(...)` with the appropriate Cognito group — backoffice access is always gated by Cognito groups. Use the existing group the service already uses; do not change groups unless explicitly asked.
+- **Handler naming:** prefix with `Admin` to avoid name collisions — e.g., `ListAllWorkspacesAdminHandler` in `list-all-workspaces-admin-handler.ts`
+- **Authorization:** admin handlers must use `@RequiresCognitoGroups(...)` with the appropriate Cognito group. Use the existing group the service already uses; do not change groups unless explicitly asked.
 - **DTOs:** create dedicated admin output DTOs that extend the regular output — even if the fields are identical at first. This allows admin-specific fields to be added later without touching the public DTO.
 
 ```
@@ -141,7 +389,7 @@ src/lambdas/apis/
 │   └── {workspaceId}/_get/
 │       └── get-workspace-handler.ts
 └── workspaces-admin/                    ← admin/backoffice endpoints
-    └── _get/
+    └── _get/                            ← GET /workspaces-admin (lists all workspaces)
         └── list-all-workspaces-admin-handler.ts
 ```
 
@@ -322,32 +570,6 @@ export const lambdaFunctionProps: nodejs.NodejsFunctionProps = {
 };
 ```
 
-## DTOs
-
-DTOs define Lambda input/output classes. **Always use DTOs with `@Attribute` decorators — never raw interfaces.**
-
-They extend `DecoratedClass`:
-
-```typescript
-import {
-  Attribute,
-  AttributeType,
-  OptionalProps,
-} from "@itzworking/decorated-class";
-
-export class CreateUserInput extends DecoratedClass {
-  @Attribute(AttributeType.String)
-  firstName: string;
-
-  @Attribute(AttributeType.String)
-  email: string;
-
-  constructor(props?: OptionalProps<CreateUserInput>) {
-    super(props);
-  }
-}
-```
-
 ## Models (DynamoDB Entities)
 
 Models extend `SingleTableItem` with `@Entity`, `@Index`, and optional GSI decorators (`@GSI1` through `@GSI5`):
@@ -449,6 +671,16 @@ async updateStatus(item: User) {
 }
 ```
 
+**Important:** `update()` requires an explicit `attributes` array — without it, nothing gets persisted. Always specify which fields to write:
+
+```typescript
+// BAD — updates nothing, the call is a no-op
+await UserRepository.update(user);
+
+// GOOD — explicitly list the attributes to persist
+await UserRepository.update(user, { attributes: ["status", "name"] });
+```
+
 **Note:** `updatedAt` is automatically managed by `SingleTableItem` on every update — never include it in the `attributes` array.
 
 ### Built-in repository methods
@@ -457,9 +689,12 @@ async updateStatus(item: User) {
 
 ## Services (Business Logic)
 
-Services are **pure async functions**, not classes. No base class, no dependency injection. They import repositories directly:
+Services are **pure async functions**, not classes. No base class, no dependency injection. They import repositories directly.
+
+**One function per file.** Name the file after the function it exports (e.g., `get-or-create-user.ts` exports `getOrCreateUser`). Do not group multiple functions into a single service file.
 
 ```typescript
+// services/get-or-create-user.ts
 import { UserRepository } from "../repositories/user-repository";
 import { NotFoundError } from "@itzworking/powertools";
 
@@ -516,121 +751,6 @@ const apiKey = await SSMParameterStore.requireParameter(
 ```
 
 **SSM path convention:** `/{service}/{provider}/{key-name}`
-
-## Architecture
-
-### CDK Stack Structure
-
-Entry point: `bin/platform.ts`
-
-**Service stacks** (business logic):
-
-- `MiscStatelessStack` — Miscellaneous APIs
-
-**Capability stacks** (cross-cutting):
-
-- `MonitoringStatelessStack` — CloudWatch alarms for Lambda, billing, SES, API Gateway 5xx
-- `SendersStatelessStack` — Email sending via SES, Cognito custom email senders, MJML templates
-- `EventsDispatcherStatelessStack` — DynamoDB stream routing to EventBridge
-
-### Directory Layout
-
-```
-stacks/
-├── shared/                    # Shared utils, constants (imported as @/shared/*)
-├── service-misc/              # Miscellaneous service
-│   ├── stateless.ts           # CDK stack definition
-│   └── src/
-│       ├── dtos/              # Input/output DTO classes
-│       ├── lambdas/           # Lambda handlers (auto-discovered)
-│       │   ├── apis/          # API Gateway handlers
-│       │   ├── events/        # EventBridge handlers
-│       │   └── handlers/      # Scheduled / CRON handlers
-│       ├── models/            # DynamoDB entities (extend SingleTableItem)
-│       ├── repositories/      # Data access layer (extend SingleTableRepository<T>)
-│       └── services/          # Business logic, external API clients
-└── capabilities/
-    ├── service-monitoring/
-    ├── service-senders/
-    ├── service-websockets/
-    └── service-events-dispatcher/
-```
-
-### Path Aliases (tsconfig)
-
-```
-@/shared/*                    → stacks/shared/*
-@/service-misc/*              → stacks/service-misc/src/*
-@/service-monitoring/*        → stacks/capabilities/service-monitoring/src/*
-@/service-senders/*           → stacks/capabilities/service-senders/src/*
-@/service-websockets/*        → stacks/capabilities/service-websockets/src/*
-```
-
-### Creating a New Service Stack
-
-1. **Create the directory structure:**
-
-   ```
-   stacks/service-{name}/
-   ├── stateless.ts
-   └── src/
-       ├── dtos/
-       ├── lambdas/
-       │   ├── apis/
-       │   ├── events/
-       │   └── handlers/
-       ├── models/
-       ├── repositories/
-       └── services/
-   ```
-
-2. **Create `stacks/service-{name}/stateless.ts`:**
-
-   ```typescript
-   import { StatelessStack, StatelessStackProps } from "@itzworking/cdk";
-   import { Construct } from "constructs";
-
-   export class NewServiceStatelessStack extends StatelessStack {
-     constructor(scope: Construct, id: string, props: StatelessStackProps) {
-       super(scope, id, props);
-
-       // (Optional) Protect API base paths with Cognito
-       const basePathsToProtect = ["your-base-path"];
-       for (const basePath of basePathsToProtect) {
-         const authorizerId = this.apiGateway.addCognitoUserPoolsAuthorizer(
-           basePath,
-           "MainUserPool",
-         );
-         this.apiGateway.setDefaultAuthorizer(basePath, authorizerId);
-       }
-
-       // Auto-discover all Lambda handlers from src/lambdas/
-       this.loadLambdasFromFolderPath();
-     }
-
-     getLambdasFolderPath(): string {
-       return `${__dirname}/src/lambdas`;
-     }
-
-     getServiceName(): string {
-       return "NewService";
-     }
-   }
-   ```
-
-3. **Add path alias to `tsconfig.json`:**
-
-   ```json
-   "@/service-{name}/*": ["stacks/service-{name}/src/*"]
-   ```
-
-4. **Register the stack in `bin/platform.ts`:**
-   ```typescript
-   new NewServiceStatelessStack(app, `${applicationName}NewServiceStateless`, {
-     description: "NewService: stateless services",
-     ...defaultStatelessStackProps,
-   });
-   ```
 
 ## General Rules
 

@@ -8,7 +8,7 @@ export class EventsDispatcherStatelessStack extends StatelessStack {
     super(scope, id, props);
     this.loadLambdasFromFolderPath();
 
-    const tableKeys: string[] = ["MainTable"];
+    const tableKeys: string[] = ["MainTable", "WebsitesTable"];
 
     const findTableStreamArn = (tableKey: string) => {
       const resources = props.configurations.resources || {};

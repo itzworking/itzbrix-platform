@@ -12,7 +12,7 @@ import { WorkspaceMemberRepository } from "@/service-workspaces/repositories/wor
 import { WorkspaceRepository } from "@/service-workspaces/repositories/workspace-repository";
 import { getContextUserId } from "@/shared/utils/get-context-user-id";
 
-const DEFAULT_PROFILE_ID = "default";
+const DEFAULT_BLUEPRINT_ID = "";
 
 @LambdaInput(CreateWorkspaceInput)
 @LambdaOutput(WorkspaceOutput)
@@ -25,7 +25,7 @@ export class CreateWorkspaceHandler extends APIGatewayLambda<
 
     const workspace = new Workspace({
       ...body,
-      defaultProfileId: body.defaultProfileId || DEFAULT_PROFILE_ID,
+      defaultBlueprintId: body.defaultBlueprintId || DEFAULT_BLUEPRINT_ID,
       ownerId: userId,
     });
 

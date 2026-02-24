@@ -14,7 +14,7 @@ export class CreateWorkspaceInput extends DecoratedClass {
   name: string;
 
   @Attribute(AttributeType.String)
-  defaultProfileId?: string;
+  defaultBlueprintId?: string;
 
   constructor(props?: OptionalProps<CreateWorkspaceInput>) {
     super(props);

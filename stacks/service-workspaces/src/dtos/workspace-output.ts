@@ -22,7 +22,7 @@ export class WorkspaceOutput extends DecoratedClass {
   updatedAt: Date;
 
   @Attribute(AttributeType.String)
-  defaultProfileId: string;
+  defaultBlueprintId: string;
 
   constructor(props?: OptionalProps<WorkspaceOutput>) {
     super(props);

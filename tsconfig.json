@@ -29,7 +29,7 @@
     "paths": {
       "@/shared/*": ["stacks/shared/*"],
       "@/service-events-dispatcher/*": [
-        "stacks/service-events-dispatcher/src/*"
+        "stacks/capabilities/service-events-dispatcher/src/*"
       ],
       "@/service-monitoring/*": [
         "stacks/capabilities/service-monitoring/src/*"
@@ -39,7 +39,9 @@
         "stacks/capabilities/service-websockets/src/*"
       ],
       "@/service-misc/*": ["stacks/service-misc/src/*"],
-      "@/service-workspaces/*": ["stacks/service-workspaces/src/*"]
+      "@/service-websites/*": ["stacks/service-websites/src/*"],
+      "@/service-workspaces/*": ["stacks/service-workspaces/src/*"],
+      "@/service-agent-tasks/*": ["stacks/service-agent-tasks/src/*"]
     }
   },
   "exclude": ["node_modules", "cdk.out"]

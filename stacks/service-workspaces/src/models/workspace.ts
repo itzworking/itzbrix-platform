@@ -22,7 +22,7 @@ export class Workspace extends SingleTableItem {
   ownerId: string;
 
   @Attribute(AttributeType.String)
-  defaultProfileId: string;
+  defaultBlueprintId: string;
 
   constructor(props?: OptionalProps<Workspace>) {
     super(props);

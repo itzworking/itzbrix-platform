@@ -5,7 +5,9 @@ import * as cdk from "aws-cdk-lib";
 import { EventsDispatcherStatelessStack } from "../stacks/capabilities/service-events-dispatcher/stateless";
 import { MonitoringStatelessStack } from "../stacks/capabilities/service-monitoring/stateless";
 import { SendersStatelessStack } from "../stacks/capabilities/service-senders/stateless";
+import { AgentTasksStatelessStack } from "../stacks/service-agent-tasks/stateless";
 import { MiscStatelessStack } from "../stacks/service-misc/stateless";
+import { WebsitesStatelessStack } from "../stacks/service-websites/stateless";
 import { WorkspacesStatelessStack } from "../stacks/service-workspaces/stateless";
 
 (async () => {
@@ -55,8 +57,18 @@ import { WorkspacesStatelessStack } from "../stacks/service-workspaces/stateless
     ...defaultStatelessStackProps,
   });
 
+  new WebsitesStatelessStack(app, `${applicationName}WebsitesStateless`, {
+    description: "Websites: stateless services",
+    ...defaultStatelessStackProps,
+  });
+
   new WorkspacesStatelessStack(app, `${applicationName}WorkspacesStateless`, {
     description: "Workspaces: stateless services",
+    ...defaultStatelessStackProps,
+  });
+
+  new AgentTasksStatelessStack(app, `${applicationName}AgentTasksStateless`, {
+    description: "AgentTasks: stateless services",
     ...defaultStatelessStackProps,
   });
 })();
